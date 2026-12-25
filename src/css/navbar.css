@@ -161,6 +161,9 @@ nav {
 }
 
 @media (max-width: 599px) {
+    .top-row {
+        margin-top: 3.25rem;
+    }
     .brand {
         font-size: clamp(0.9rem, 4.5vw, 1.2rem);
     }

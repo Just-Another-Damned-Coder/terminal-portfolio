@@ -130,6 +130,11 @@ class TerminalHandler {
     public handleSubmit(e: KeyboardEvent) {
         e.preventDefault();
         const content = this.element.innerText.trim();
+
+        if (content === 'portfolio') {
+            window.location.assign('/portfolio');
+            return;
+        }
         
         // 1. Manually wipe the text if clear is called, because Svelte will reuse this active node!
         if (content.toLowerCase() === 'clear') {
@@ -156,7 +161,12 @@ class TerminalHandler {
             this.element.addEventListener('keydown', this.onKeydown);
             this.element.addEventListener('focus', this.onFocus);
             this.element.addEventListener('blur', this.onBlur);
-            this.restoreFocus();
+            if (window.matchMedia('(pointer: coarse)').matches) {
+                this.element.contentEditable = 'true';
+                this.onBlur();
+            } else {
+                this.restoreFocus();
+            }
         } else {
             this.element.contentEditable = 'false';
             this.element.removeEventListener('keydown', this.onKeydown);
