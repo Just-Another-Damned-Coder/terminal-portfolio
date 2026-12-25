@@ -52,14 +52,25 @@ const config = {
 
   kit: {
     adapter: adapter({
-      pages: 'build',
-      assets: 'build',
-      fallback: 'index.html', // Recommended for static sites
-      precompress: true,
+      pages: process.env.BLOG_OUTPUT_DIR || 'build',
+      assets: process.env.BLOG_OUTPUT_DIR || 'build',
+      fallback: '200.html',
+      precompress: false,
       strict: true
     }),
     paths: {
       relative: true
+    },
+    files: {
+      assets: process.env.BLOG_RELEASE_DIR ? `${process.env.BLOG_RELEASE_DIR}/public` : '.blog-generated/current/public'
+    },
+    prerender: {
+      handleUnseenRoutes: ({ routes }) => {
+        const unexpected = routes.filter((route) => route !== '/blogs/page/[page]');
+        if (unexpected.length) {
+          throw new Error(`Unseen prerenderable routes: ${unexpected.join(', ')}`);
+        }
+      }
     },
     // If you are using aliases like $lib, ensure they are resolved
     alias: {

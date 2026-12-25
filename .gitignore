@@ -8,6 +8,7 @@ node_modules
 *.copy
 /.svelte-kit
 /build
+/.blog-generated
 
 # OS
 .DS_Store
