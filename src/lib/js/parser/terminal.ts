@@ -33,6 +33,7 @@ class TerminalHandler {
     private animText: string = '';
     private animIndex: number = 0;
     private ghostSpan: HTMLSpanElement | null = null;
+    private submitting = false;
 
     constructor(element: HTMLElement, active: boolean) {
         this.element = element;
@@ -127,8 +128,10 @@ class TerminalHandler {
         }
     }
 
-    public handleSubmit(e: KeyboardEvent) {
+    public async handleSubmit(e: KeyboardEvent) {
         e.preventDefault();
+        if (this.submitting) return;
+        this.submitting = true;
         const content = this.element.innerText.trim();
 
         if (content === 'portfolio') {
@@ -141,7 +144,12 @@ class TerminalHandler {
             this.element.innerHTML = '&nbsp;';
         }
 
-        const result = command_parser.parse(content);
+        let result: App.CommandOutput;
+        try {
+            result = await command_parser.parse(content);
+        } catch {
+            result = { type: 'text', name: null, parameters: 'Could not load the directory. Please try again.' };
+        }
         
         this.historyIndex = -1;
         add(content, result ?? empty);
@@ -151,6 +159,7 @@ class TerminalHandler {
         if (content.toLowerCase() !== 'clear') {
             this.setActive(false);
         }
+        this.submitting = false;
     }
 
     public setActive(active: boolean) {

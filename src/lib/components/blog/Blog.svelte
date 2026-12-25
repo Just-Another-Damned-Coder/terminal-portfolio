@@ -8,6 +8,7 @@
     export let date: string = "";
     export let contentHtml: string = "";
     export let rawText: string = "";
+    export let wordCount: number | undefined = undefined;
     let markdownBody: HTMLElement;
 
     async function renderDiagrams() {
@@ -18,12 +19,13 @@
     onMount(renderDiagrams);
     afterUpdate(renderDiagrams);
 
-    $: wordCount = rawText.trim().split(/\s+/).length;
-    $: readTime = Math.ceil(wordCount / 150);
-    $: formattedDate = date ? new Date(date).toLocaleDateString(undefined, {
+    $: resolvedWordCount = wordCount ?? (rawText.trim() ? rawText.trim().split(/\s+/).length : 0);
+    $: readTime = Math.ceil(resolvedWordCount / 150);
+    $: formattedDate = date ? new Date(date).toLocaleDateString('en-US', {
         year: 'numeric',
         month: 'long',
-        day: 'numeric'
+        day: 'numeric',
+        timeZone: 'UTC'
     }) : "";
 </script>
 
@@ -37,7 +39,7 @@
                 <span class="desktop-only">[ Date: {formattedDate} ]</span>
                 <span class="mobile-only">| {formattedDate}</span>
             {/if}
-            <span class="desktop-only">[ {wordCount} words | {readTime} min read ]</span>
+            <span class="desktop-only">[ {resolvedWordCount} words | {readTime} min read ]</span>
             <span class="mobile-only">| {readTime} min read</span>
         </div>
     </header>
