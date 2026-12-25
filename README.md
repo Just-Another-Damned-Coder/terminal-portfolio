@@ -1,148 +1,112 @@
 # terminal-portfolio
 
-A terminal-inspired portfolio and blog built with SvelteKit. The project combines a retro command-line UI with Markdown and `.svx` blog support, interactive modal panels, customizable themes, searchable blog listings, and a virtual filesystem.
+A terminal-inspired portfolio and blog built with SvelteKit 2 and Svelte 5. Combines a retro command-line UI with a scalable, crawlable static blog pipeline, lazy whole-corpus search (Pagefind), content-hash build caching, customizable themes, Shiki syntax highlighting, KaTeX math, and Mermaid diagrams.
 
 Visit the live site at [morisjohnson.in](https://morisjohnson.in/).
 
 ![](docs/website.gif)
 
-## Version
+## Documentation
 
-- **Current release:** `v1.4.0`
+Full architecture, search, caching, testing, and Hostinger deployment documentation lives in [`docs/`](docs/README.md):
 
-## What's new in this version
-
-- **Static site structure**: Added `npm run create-fs` script to generate `filesystem.json` and `latest_posts.json` from blog files in `static/blogs/`.
-- **Search bar**: Added client-side search functionality to the blog listing page with filtering by title, description, and tags.
-- **Skeleton loaders**: Added loading placeholders for blog posts and improved perceived performance during content loading.
-- **Mermaid diagrams**: Full support for rendering Mermaid diagrams in markdown posts.
-- **Math support**: Integrated KaTeX for mathematical expressions in blog content via `remark-math` and `rehype-katex`.
-- **Typing animation**: Added looping typing animation to inactive terminal prompt for enhanced UX.
-- Refactored terminal command handling logic to improve performance and state management.
+- [Architecture Overview](docs/architecture.md)
+- [Search (Pagefind)](docs/search.md)
+- [Caching, Releases, and Fixtures](docs/caching-and-releases.md)
+- [Testing, Benchmarking, and Deployment](docs/testing-and-deployment.md)
 
 ## Features
 
 ### Terminal Interface
 
-- **Interactive command-line**: Fully functional terminal with editable prompt and command history.
-- **Virtual filesystem**: Navigate using `cd` and `ls` commands with a configurable directory structure.
-- **Command history**: Type `history` to view past commands with timestamps. Use ArrowUp and ArrowDown keys to navigate through command history.
-- **Dynamic prompt**: Shows current username and working directory.
-- **Error handling**: Unix-style error codes and messages for invalid commands.
+- Interactive command line at `/` and `/terminal/` with history (`ArrowUp`/`ArrowDown`), typing animation, and Unix-style error codes.
+- Lazy, sharded virtual filesystem (`/terminal/<id>/<page>.json`, 100 entries/page) — blog pages never fetch terminal data.
+- Hash-bucketed `lookup-*.json` files are generated only for directories with more than 100 entries.
 
-### Built-in Commands
-
-| Command           | Description                                    |
-| ----------------- | ---------------------------------------------- |
-| `help`            | Show all available commands with descriptions  |
-| `ls`              | List files and directories in the current path |
-| `cd <path>`       | Change directory (supports `..` for parent)    |
-| `whoami`          | Display current username                       |
-| `username <name>` | Change your username                           |
-| `clear`           | Clear the terminal output                      |
-| `history`         | Show command history with timestamps           |
-| `rm`              | Easter egg                                     |
-| `vim <file>`      | View files in a modal interface                |
-| `pwd`             | Show current working directory                 |
-| `echo <text>`     | Echo input text back to the terminal           |
-| `date`            | Display current date and time                  |
+| Command | Description |
+| --- | --- |
+| `help` | Show available commands |
+| `ls [path] [page]` | List directory entries (paginated) |
+| `cd <path>` | Change directory (`..`, `~`, nested paths) |
+| `whoami` / `username <name>` | Display or update current username |
+| `history` | Show command history with timestamps |
+| `clear` | Clear terminal output |
+| `vim <file>` | Open a Markdown or `.svx` file in a modal |
+| `pwd` / `echo <text>` / `date` | Standard utility commands |
+| `portfolio` | Navigate to `/portfolio/` |
+| `rm` | Easter egg |
 
 ### Blog Engine
 
-- **Markdown support**: Write blog posts in `.md` format with frontmatter metadata.
-- **Interactive SVX**: Create component-driven posts using `.svx` files with Svelte integration.
-- **Syntax highlighting**: Code blocks are highlighted using Shiki (github-dark-high-contrast theme).
-- **Mermaid diagrams**: Render diagrams and flowcharts inline using Mermaid syntax.
-- **Math support**: Mathematical expressions rendered with KaTeX via `remark-math` and `rehype-katex`.
-- **Metadata parsing**: Automatic extraction of title, author, date, tags, and custom frontmatter.
-- **Reading stats**: Word count and estimated read time calculated automatically.
-- **Static generation**: Posts are indexed via `npm run create-fs` and served as static JSON.
-- **Search functionality**: Client-side search by title, description, or tags on the blog page.
-- **Sample posts**: Included at `static/blogs/` (Advent of Code, Maths, Rust categories).
-
-### Theme System
-
-- **7 built-in color schemes**: Argonaut, Overnight Slumber, Django, Vesper, Tinacious, Neon, Sea.
-- **Live switching**: Change themes instantly via the theme selector on the homepage.
-- **Customizable**: Add new schemes by editing `src/lib/data/color_schemes.json`.
-- **Terminal-inspired colors**: All schemes sourced from [windowsterminalthemes.dev](https://windowsterminalthemes.dev/).
-
-### Content Pages
-
-- **About page**: Interactive `.svx` component with timeline-based resume.
-- **Contact page**: `.svx` page with contact links and social information.
-- **Help system**: Built-in `help` command displays available terminal commands.
-
-### Technical Stack
-
-- **Framework**: SvelteKit v2 with Svelte 5 (SSR disabled, static generation).
-- **Static generation**: `@sveltejs/adapter-static` with fallback to `index.html` for client-side routing.
-- **Styling**: Tailwind CSS v4 with custom CSS variables for theming.
-- **Markdown**: `marked` with `marked-shiki` for syntax highlighting, `mdsvex` with `remark-math` and `rehype-katex` for math support.
-- **Diagrams**: `mermaid` for diagram rendering in blog posts.
-- **Frontmatter**: `front-matter` and `gray-matter` for parsing metadata.
-- **UI components**: Bits UI (v2) for accessible dialog/drawer patterns.
-- **Icons**: Lucide Svelte.
+- **Static, crawlable HTML:** `/blogs/`, `/blogs/page/[page]/` (30 posts/page), and `/blogs/[slug]/` are SSR-prerendered with canonical/OG tags, Shiki code highlighting, KaTeX math, Mermaid diagrams, and UTC dates.
+- **Whole-corpus lazy search:** Pagefind index generated at build time (`--max-fragments 500`), loaded only when the user searches, with stale-query cancellation and `Escape` clearing/focus restore.
+- **Feeds & sitemaps:** XML-escaped RSS 2.0 (capped at 50 recent items) and sharded sitemaps bounded by both 50,000 URLs and 50 MiB inclusive of XML wrappers, with `<lastmod>`.
+- **Build caching:** Two-layer caching (SHA-256 content-hash preparation cache in `BlogCache` + rendered HTML cache in `BlogStore`) avoids redundant work while never serving stale content.
+- **Safe releases & rollback:** Locked staging builds, artifact checks, atomic local swaps, and `--rollback` to restore the latest valid previous build.
+- **Themes:** 7 built-in color schemes configured in `src/lib/data/color_schemes.json`.
 
 ## Project Structure
 
-```
+```text
 terminal-portfolio/
+├── docs/                        # Architecture, search, caching, and deployment docs
+├── scripts/
+│   ├── blog/
+│   │   ├── config.mjs           # BlogConfig (single source of truth for settings/constants)
+│   │   ├── metadata.mjs         # PostScanner (validation, SHA-256 hashing, sorting)
+│   │   ├── cache.mjs            # BlogCache (content-hash preparation cache)
+│   │   ├── feeds.mjs            # FeedBuilder (sharded sitemaps & RSS 2.0)
+│   │   ├── generate.mjs         # BlogGenerator (staged release + Pagefind + terminal shards)
+│   │   ├── build.mjs            # BlogBuilder (locked Vite build, atomic swap, --rollback)
+│   │   ├── benchmark.mjs        # Disposable 1k/10k/100k scale benchmark runner
+│   │   └── aliases.json         # Explicit legacy duplicate-slug overrides
+│   └── blog-fixtures.mjs        # FixtureManager (safe synthetic fixture create/remove)
 ├── src/
 │   ├── lib/
-│   │   ├── components/
-│   │   │   ├── blog/           # Blog rendering components
-│   │   │   ├── home/           # Homepage components (Avatar, Title, etc.)
-│   │   │   ├── modals/         # Modal dialog components
-│   │   │   ├── terminal/       # Terminal UI components
-│   │   │   └── ui/             # Reusable UI primitives (Bits UI)
-│   │   ├── data/
-│   │   │   ├── color_schemes.json   # Terminal color themes
-│   │   │   ├── commands.json         # Command definitions
-│   │   │   ├── filesystem.json       # Virtual filesystem structure (auto-generated)
-│   │   │   └── help.json             # Help text for commands
-│   │   ├── docs/
-│   │   │   ├── about.svx      # About page content
-│   │   │   └── contact.svx    # Contact page content
-│   │   ├── js/
-│   │   │   ├── constants.ts   # Application state and stores
-│   │   │   ├── displayinfo.ts # System info utilities
-│   │   │   ├── markdown.ts    # Markdown parsing & highlighting
-│   │   │   └── parser/        # Command parser logic
-│   │   └── utils/             # Utility functions
-│   ├── routes/
-│   │   ├── +page.svelte       # Homepage
-│   │   ├── +layout.svelte     # Root layout
-│   │   └── terminal/          # Terminal page
-│   └── css/
-│       ├── global.css         # Global styles and CSS variables
-│       ├── home.css           # Homepage-specific styles
-│       ├── markdown.css       # Markdown content styling
-│       ├── modal.css          # Modal styles
-│       └── terminal.css       # Terminal component styles
+│   │   ├── components/          # Terminal, blog, modal, portfolio, and UI components
+│   │   ├── data/                # color_schemes.json, commands.json, help.json
+│   │   ├── docs/                # Interactive .svx pages (about, contact)
+│   │   ├── js/parser/           # Async command parser & lazy directory loader
+│   │   └── server/blog.ts       # BlogStore (build/server post loader + HTML render cache)
+│   └── routes/
+│       ├── +page.svelte         # Terminal root (/)
+│       ├── terminal/            # Dedicated terminal route
+│       ├── portfolio/           # Visual homepage (/portfolio/)
+│       └── blogs/               # Archive, pagination (/page/[page]/), and posts (/[slug]/)
 ├── static/
-│   ├── blogs/                  # Blog posts directory (nested categories)
-│   ├── home.json              # Base filesystem structure (home directory)
-│   ├── filesystem.json        # Auto-generated full filesystem (via create-fs)
-│   ├── latest_posts.json      # Auto-generated latest posts index
-│   └── images/                # Static assets
-├── scripts/
-│   └── create-filesystem.ts   # Script to generate filesystem.json & latest_posts.json
-├── docs/
-│   └── website.gif            # Homepage animation
-├── package.json
-├── svelte.config.ts
-├── vite.config.js
-└── README.md
+│   ├── blogs/                   # Source Markdown posts (never copied raw to build/)
+│   └── home.json                # Base ~/home virtual filesystem
+├── tests/blog/                  # Node tests (*.test.mjs) & Playwright E2E (*.spec.ts)
+└── svelte.config.ts             # Adapter-static config (precompress: false for LiteSpeed)
+```
+
+## Development & Commands
+
+```bash
+npm install
+npm run dev          # Prepares release (including local fixtures) and starts Vite dev server
+npm run build        # Clean production build (excludes __scale_fixtures__)
+npm run preview      # Preview production build
+npm run check        # Run svelte-check
+npm run test:blog    # Run Node automated test suite (tests/blog/*.test.mjs)
+npm run test:e2e     # Run Playwright browser tests (tests/blog/playwright.config.ts)
+npm run create-fs    # Regenerate .blog-generated/current (including fixtures)
+```
+
+Useful flags:
+
+```bash
+node scripts/blog/build.mjs --include-fixtures   # Include __scale_fixtures__ (never deploy)
+node scripts/blog/build.mjs --no-cache           # Force uncached preparation baseline
+node scripts/blog/build.mjs --rollback           # Restore latest valid previous build
+node scripts/blog/benchmark.mjs --sizes=1000,10000 --full-build-max=1000
+node scripts/blog-fixtures.mjs create 1000       # Create isolated synthetic fixtures
+node scripts/blog-fixtures.mjs remove            # Safely verify and remove fixtures
 ```
 
 ## Blog Authoring
 
-### Creating a Blog Post
-
-1. Create a new file in `static/blogs/` with either `.md` or `.svx` extension.
-
-2. Add frontmatter metadata at the top of the file:
+Create a `.md` file inside `static/blogs/` with frontmatter:
 
 ```yaml
 ---
@@ -153,176 +117,22 @@ tags: [tag1, tag2]
 draft: false
 description: 'Brief description'
 slug: your-post-slug
-layout: post
-toc: false
 ---
 ```
 
-3. Write your content in Markdown (for `.md`) or use Svelte components (for `.svx`).
+- Drafts (`draft: true`) are excluded from public assets, HTML, feeds, sitemaps, and search.
+- Slugs must match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, cannot be `page`, and must be unique (or mapped in `scripts/blog/aliases.json`).
+- Relative image and `.md` links are validated and rewritten to `/blog-assets/...` and `/blogs/<slug>/`.
+- Legacy `scripts/create-filesystem.ts` and `scripts/update-blogs.ts` have been removed; always publish via `npm run build`.
 
-4. The blog post will be accessible via the terminal's `ls` command in the `~/home/blogs/` directory.
+## Deployment (Hostinger / Static Hosting)
 
-### Fast Blog Deployment
-
-If you are only adding or updating blog posts and don't want to run a full `npm run build` (which recompiles the whole site), you can use the `update-blogs` script:
-
-```bash
-npm run update-blogs
-```
-
-This script will instantly:
-1. Update your `filesystem.json`, `latest_posts.json`, `sitemap.xml`, and `rss.xml` metadata.
-2. Copy these files and your new `static/blogs/` folder directly to the `build/` directory.
-3. Generate compressed `.gz` and `.br` files for the updated files.
-
-You can then just upload the modified files in your `build/` directory to your web server without waiting for Vite to recompile everything.
-
-### Markdown Features
-
-- Standard Markdown syntax (headings, lists, code blocks, links, images).
-- Fenced code blocks with syntax highlighting for: JavaScript, TypeScript, Python, Bash, JSON, HTML, CSS, Rust.
-- Tables, blockquotes, task lists, and inline formatting.
-- Word count and read time calculated automatically.
-
-### SVX Features
-
-- Write Svelte components directly in your blog posts.
-- Use reactive statements, props, and any Svelte functionality.
-- Frontmatter metadata still supported.
-- Ideal for interactive demos, custom layouts, or embedded applications.
-
-## Customization
-
-### Adding Terminal Commands
-
-Edit `src/lib/data/commands.json`:
-
-```json
-{
-	"yourcommand": {
-		"returns": "text|component|empty",
-		"componentName": "ComponentName",
-		"argRegex": "yourcommand\\s+(.*)",
-		"defaultArg": "default",
-		"updateStore": "storeName",
-		"storeValue": true,
-		"readStore": "storeName",
-		"textContent": "Output text",
-		"parameters": { "key": "value" },
-		"messageTemplate": "Message with {arg}"
-	}
-}
-```
-
-- `returns`: Determines output type (`text` for plain text, `component` for Svelte component, `empty` for no output).
-- `componentName`: The Svelte component to render (must be imported in `Terminal.svelte`).
-- `argRegex`: Regex pattern to extract arguments from the command.
-- `updateStore`: Store to update when command runs.
-- `parameters`: Props passed to the component.
-
-### Adding Color Themes
-
-Edit `src/lib/data/color_schemes.json` and follow the existing structure. Each theme needs:
-
-- 16 ANSI colors (black, red, green, yellow, blue, purple, cyan, white + bright variants).
-- `background`, `foreground`, `selectionBackground`, `cursorColor`.
-
-Themes are automatically loaded and appear in the theme selector.
-
-### Modifying the Filesystem
-
-The filesystem is auto-generated from the static blog structure. Control it via:
-
-1. **`static/home.json`**: Define the base structure for your home directory (`~/home`). This includes static entries like `about.md`, `contact.md`, and `sample.md`, plus directory placeholders.
-
-```json
-{
-	"~/home": {
-		"blogs": { "type": "directory" },
-		"projects/": { "type": "directory" },
-		"about.md": { "type": "modal", "doc": "about", "docPath": "/src/lib/docs/about.svx" },
-		"contact.md": { "type": "modal", "doc": "about", "docPath": "/src/lib/docs/contact.svx" }
-	}
-}
-```
-
-2. **`static/blogs/`**: Add/remove blog posts in this directory. Nested folders are supported.
-
-3. **Regenerate**: Run `npm run create-fs` to update `filesystem.json` and `latest_posts.json`.
-
-Entry types:
-
-- `type: "directory"` - Shows as a folder in `ls`.
-- `type: "modal"` - Clickable entry that opens a modal with content. `doc` points to the markdown file path, `docPath` (optional) points to .svx files.
-- `type: "link"` - External hyperlink (requires `href`).
-- `..` entries define parent directory navigation.
-
-### Parser Configuration
-
-The command parser lives in `src/lib/js/parser/`. Key files:
-
-- `parser.ts` - Main parser logic, command validation, dynamic `cd`/`ls`/`vim` implementation.
-- `terminal.ts` - Terminal event handling, command history navigation, and typing animation for inactive terminal.
-
-## Development
-
-### Prerequisites
-
-- Node.js 18+ (recommended: 20+)
-- npm or pnpm
-
-### Setup
-
-```bash
-# Install dependencies
-npm install
-
-# Start development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-```
-
-### Scripts
-
-| Script              | Description                                                        |
-| ------------------- | ------------------------------------------------------------------ |
-| `npm run dev`       | Start Vite dev server at `http://localhost:5173`                   |
-| `npm run build`     | Generate static site in `build/`                                   |
-| `npm run preview`   | Serve the built site locally                                       |
-| `npm run check`     | Run Svelte type checking                                           |
-| `npm run lint`      | Lint code with ESLint and Prettier                                 |
-| `npm run format`    | Format all files with Prettier                                     |
-| `npm run create-fs` | Generate `filesystem.json` and `latest_posts.json` from blog files |
-| `npm run update-blogs` | Fast-update metadata and `build/` directory for new blog posts without a full build |
-
-### Deployment
-
-The project outputs a fully static site. Deploy the `build/` directory to any static hosting service:
-
-- **Netlify**, **Vercel**, **Cloudflare Pages** - Connect your repo, set build command `npm run build`, output directory `build`.
-- **GitHub Pages** - Push `build/` to `gh-pages` branch.
-- **Self-hosted** - Serve `build/` with any web server (nginx, Apache, Caddy).
+Upload the contents of `build/` (including `.htaccess`). Because Hostinger's LiteSpeed server compresses responses automatically with Gzip/Brotli, `precompress` is disabled in `svelte.config.ts` and Pagefind uses `--max-fragments 500` to keep inode usage low. See [docs/testing-and-deployment.md](docs/testing-and-deployment.md) for inode math, `.htaccess` 404 behavior, and scaling options beyond 50k posts.
 
 ## Browser Support
 
-- Modern browsers (Chrome, Firefox, Safari, Edge) - latest 2 versions.
-- No IE11 support (uses modern ES2020+ features).
-
-## Contributing
-
-Feedback and contributions are welcome. Submit pull requests or suggest improvements for:
-
-- UI/UX enhancements
-- New terminal commands or filesystem features
-- Blog support and Markdown rendering
-- Theme additions or refinements
-- Accessibility improvements
+Modern browsers (latest 2 versions of Chrome, Firefox, Safari, Edge).
 
 ## License
 
-MIT - see [LICENSE](LICENSE) for details.
+MIT — see [LICENSE](LICENSE) for details.
