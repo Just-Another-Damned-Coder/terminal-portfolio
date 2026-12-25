@@ -1,17 +1,31 @@
 <!-- src/lib/components/Blog.svelte -->
 <script lang="ts">
+    import { afterUpdate, onMount } from "svelte";
+    import { renderMermaidDiagrams } from "$lib/js/mermaid";
+
     export let title: string = "Untitled";
     export let author: string = "Unknown";
     export let date: string = "";
     export let contentHtml: string = "";
     export let rawText: string = "";
+    export let wordCount: number | undefined = undefined;
+    let markdownBody: HTMLElement;
 
-    $: wordCount = rawText.trim().split(/\s+/).length;
-    $: readTime = Math.ceil(wordCount / 150);
-    $: formattedDate = date ? new Date(date).toLocaleDateString(undefined, {
+    async function renderDiagrams() {
+        if (!markdownBody) return;
+        await renderMermaidDiagrams(markdownBody);
+    }
+
+    onMount(renderDiagrams);
+    afterUpdate(renderDiagrams);
+
+    $: resolvedWordCount = wordCount ?? (rawText.trim() ? rawText.trim().split(/\s+/).length : 0);
+    $: readTime = Math.ceil(resolvedWordCount / 150);
+    $: formattedDate = date ? new Date(date).toLocaleDateString('en-US', {
         year: 'numeric',
         month: 'long',
-        day: 'numeric'
+        day: 'numeric',
+        timeZone: 'UTC'
     }) : "";
 </script>
 
@@ -25,12 +39,12 @@
                 <span class="desktop-only">[ Date: {formattedDate} ]</span>
                 <span class="mobile-only">| {formattedDate}</span>
             {/if}
-            <span class="desktop-only">[ {wordCount} words | {readTime} min read ]</span>
+            <span class="desktop-only">[ {resolvedWordCount} words | {readTime} min read ]</span>
             <span class="mobile-only">| {readTime} min read</span>
         </div>
     </header>
 
-    <div class="markdown-body markdown-content">
+    <div class="markdown-body markdown-content" bind:this={markdownBody}>
         {@html contentHtml}
     </div>
 </article>
@@ -58,6 +72,25 @@
         max-width: 100%;
         overflow-x: auto;
         overflow-y: hidden;
+    }
+
+    :global(.markdown-body .mermaid-diagram) {
+        display: flex;
+        justify-content: center;
+        max-width: 100%;
+        margin: 1.5rem 0;
+        overflow-x: auto;
+    }
+
+    :global(.markdown-body .mermaid-diagram svg) {
+        max-width: 100%;
+        height: auto;
+    }
+
+    :global(.markdown-body .mermaid-error) {
+        display: block;
+        color: var(--red);
+        font-family: monospace;
     }
 
     .mobile-only { display: none; }

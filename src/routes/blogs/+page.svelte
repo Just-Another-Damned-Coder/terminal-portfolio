@@ -1,7 +1,6 @@
 <script lang="ts">
     import { Search, House, Palette } from '@lucide/svelte';
     import { COLORS, scheme, type SchemeType } from '$lib/js/constants';
-    import { Skeleton } from '$lib/components';
 
     interface Post {
         title: string;
@@ -10,23 +9,78 @@
         tags: string[];
         description: string;
         slug: string;
-        doc: string;
     }
 
-    let { data } = $props();
+    let { data }: { data: { posts: Post[]; page: number; pageCount: number } } = $props();
     let posts = $derived((data?.posts as Post[]) || []);
     let query = $state("");
+    let searchResults = $state<Post[]>([]);
+    let resultCount = $state(0);
+    let searching = $state(false);
+    let searchError = $state('');
+    let queryVersion = 0;
+    let searchTimer: ReturnType<typeof setTimeout> | undefined;
     let themeOpen = $state(false);
     let themeKeys = $derived(Object.keys(COLORS) as SchemeType[]);
 
-    let filteredPosts = $derived(query.trim() === ""
-        ? posts
-        : posts.filter((p) => {
-            const q = query.toLowerCase();
-            return p.title.toLowerCase().includes(q)
-                || p.description.toLowerCase().includes(q)
-                || p.tags?.some((t) => t.toLowerCase().includes(q));
-        }));
+    let visiblePosts = $derived(query.trim() ? searchResults : posts);
+    let canonical = $derived(data.page > 1
+        ? `https://morisjohnson.in/blogs/page/${data.page}/`
+        : 'https://morisjohnson.in/blogs/');
+
+    function extractSlugFromUrl(url: string): string {
+        const cleaned = url.split(/[?#]/, 1)[0].replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+        return cleaned.split('/').filter(Boolean).at(-1) ?? '';
+    }
+
+    function clearSearch() {
+        query = '';
+        queryVersion++;
+        clearTimeout(searchTimer);
+        searchResults = [];
+        resultCount = 0;
+        searchError = '';
+        searching = false;
+    }
+
+    function searchKeydown(event: KeyboardEvent) {
+        if (event.key === 'Escape') {
+            clearSearch();
+        }
+    }
+
+    function searchInput(event: Event) {
+        query = (event.currentTarget as HTMLInputElement).value;
+        const version = ++queryVersion;
+        clearTimeout(searchTimer);
+        searchError = '';
+        searchResults = [];
+        resultCount = 0;
+        if (!query.trim()) { searching = false; return; }
+        searching = true;
+        const text = query.trim();
+        searchTimer = setTimeout(async () => {
+            try {
+                const pagefindPath = '/pagefind/pagefind.js';
+                const pagefind = await import(/* @vite-ignore */ pagefindPath);
+                const result = await pagefind.search(text);
+                const found = result?.results ?? [];
+                const entries = await Promise.all(found.slice(0, 30).map((item: { data: () => Promise<any> }) => item.data()));
+                if (version !== queryVersion) return;
+                resultCount = found.length;
+                searchResults = entries.map((item: any) => ({
+                    title: item.meta?.title ?? '',
+                    slug: extractSlugFromUrl(item.url ?? ''),
+                    description: (item.excerpt ?? '').replace(/<[^>]*>/g, ''),
+                    author: '', date: '', tags: []
+                }));
+            } catch {
+                if (version === queryVersion) searchError = 'Search could not load. Please try again.';
+            } finally {
+                if (version === queryVersion) searching = false;
+            }
+        }, 200);
+    }
 
     function formatDate(dateStr: string) {
         if (!dateStr) return "";
@@ -42,14 +96,14 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Blog — Moris Johnson" />
     <meta property="og:description" content="Articles on competitive programming, mathematics, and software engineering by Moris Johnson." />
-    <meta property="og:url" content="https://morisjohnson.in/blogs" />
+    <meta property="og:url" content={canonical} />
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Blog — Moris Johnson" />
     <meta name="twitter:description" content="Articles on competitive programming, mathematics, and software engineering by Moris Johnson." />
     <!-- RSS autodiscovery -->
     <link rel="alternate" type="application/rss+xml" title="Moris Johnson Blog" href="/rss.xml" />
-    <link rel="canonical" href="https://morisjohnson.in/blogs" />
+    <link rel="canonical" href={canonical} />
 </svelte:head>
 
 <div class="blog-listing">
@@ -96,23 +150,25 @@
                 type="text"
                 class="search-bar"
                 placeholder="Search posts..."
-                bind:value={query}
+                aria-label="Search posts"
+                value={query}
+                oninput={searchInput}
+                onkeydown={searchKeydown}
             />
         </div>
 
-        {#if posts.length === 0 && !query}
-            <!-- Skeleton placeholders while posts load -->
-            <div class="posts-list" aria-label="Loading posts...">
-                <Skeleton variant="post-card" count={5} />
-            </div>
-        {:else if filteredPosts.length === 0}
+        {#if searching}
+            <p class="empty" role="status">Searching posts…</p>
+        {:else if searchError}
+            <p class="empty" role="alert">{searchError}</p>
+        {:else if visiblePosts.length === 0}
             <p class="empty">No posts found.</p>
         {:else}
             <div class="posts-list">
-                {#each filteredPosts as post}
+                {#each visiblePosts as post}
                     <article class="post">
                         <h2>
-                            <a href={`/blogs/${post.slug}`}>{post.title}</a>
+                            <a href={`/blogs/${post.slug}/`}>{post.title}</a>
                         </h2>
                         <p>{post.description}</p>
                         <div class="meta">
@@ -126,6 +182,16 @@
                     </article>
                 {/each}
             </div>
+            {#if query.trim() && resultCount > visiblePosts.length}
+                <p class="empty">Showing {visiblePosts.length} of {resultCount} results. Refine your search to see more.</p>
+            {/if}
+            {#if !query.trim() && data.pageCount > 1}
+                <nav class="pagination" aria-label="Blog pages">
+                    {#if data.page > 1}<a href={data.page === 2 ? '/blogs/' : `/blogs/page/${data.page - 1}/`}>← Previous</a>{/if}
+                    <span>Page {data.page} of {data.pageCount}</span>
+                    {#if data.page < data.pageCount}<a href={`/blogs/page/${data.page + 1}/`}>Next →</a>{/if}
+                </nav>
+            {/if}
         {/if}
     </main>
 </div>
@@ -153,6 +219,9 @@
     .search-bar::placeholder { color: var(--bright-black); }
     .empty { color: var(--bright-black); font-size: 0.9rem; text-align: center; }
     .posts-list { display: flex; flex-direction: column; gap: 1.5rem; }
+    .pagination { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 0.75rem; margin: 2rem 0; padding: 0; font-family: monospace; font-size: 0.85rem; }
+    .pagination a { color: var(--foreground); text-decoration: none; background: transparent; border: 1px solid var(--selection-background); border-radius: 6px; padding: 0.55rem 0.75rem; }
+    .pagination a:hover, .pagination a:focus-visible { color: var(--cyan); border-color: var(--cyan); }
     .post { border: 1px solid var(--selection-background); padding: 1.25rem; border-radius: 6px; transition: border-color 0.2s; }
     .post:hover { border-color: var(--blue); }
     .post h2 { margin: 0 0 0.5rem 0; }

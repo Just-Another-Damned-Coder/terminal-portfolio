@@ -1,5 +1,6 @@
 import * as Constants from '$lib/js/constants.js';
 import { get } from 'svelte/store';
+import { readDirectory, readEntry, resolveDirectory } from './directories';
 
 // Type aliases.
 type ErrorData = [string, string, string];
@@ -58,30 +59,6 @@ class Parser {
         return /[A-Z]/.test(text);
     }
 
-    private check_directory(current: string, target: string): string {
-        if (!target || target === "~" || target === "~/home") return "~/home";
-
-        // Determine starting point based on absolute (~/) or relative path
-        const baseParts = target.startsWith('~/') ? ['~', 'home'] : current.split('/');
-        const targetParts = target.startsWith('~/') ? target.slice(2).split('/') : target.split('/');
-
-        // Resolve each segment of the path
-        for (const part of targetParts) {
-            if (part === '' || part === '.') continue; // Ignore empty segments and current dir (./)
-            
-            if (part === '..') {
-                // Pop the last directory, but prevent escaping the root '~/home'
-                if (baseParts.length > 1) {
-                    baseParts.pop();
-                }
-            } else {
-                baseParts.push(part);
-            }
-        }
-
-        return baseParts.join('/');
-    }
-
     /**
      * Standardizes directory error generation.
      */
@@ -115,7 +92,7 @@ class Parser {
         return [false, ["ERROR", "127", "Command not found."]];
     }
 
-    parse(text: string): App.CommandOutput {
+    async parse(text: string): Promise<App.CommandOutput> {
         const [isValid, payload] = this.check(text);
         
         if (!isValid) {
@@ -137,10 +114,10 @@ class Parser {
 
         // --- Dynamic CD Implementation ---
         if (command_name === 'cd') {
-            const newPath = this.check_directory(currentPath, target);
+            const newPath = resolveDirectory(currentPath, target);
             
             // 1. Check if it is a valid directory
-            if (get(Constants.FILELIST)[newPath]) {
+            if (await readDirectory(newPath)) {
                 Constants.pwd.set(newPath);
                 return Constants.empty;
             }
@@ -150,8 +127,7 @@ class Parser {
             const parentPath = lastSlashIndex > 0 ? newPath.substring(0, lastSlashIndex) : "~/home";
             const itemName = newPath.substring(lastSlashIndex + 1);
             
-            const parentDir = get(Constants.FILELIST)[parentPath];
-            const isFile = parentDir && (parentDir[itemName] || parentDir[`${itemName}/`]);
+            const isFile = await readEntry(parentPath, itemName);
 
             if (isFile) {
                 // Target is a file, throw "Not a directory"
@@ -164,17 +140,22 @@ class Parser {
 
         // --- Dynamic LS Implementation ---
         if (command_name === 'ls') {
-            const lookupPath = target ? this.check_directory(currentPath, target) : currentPath;
+            const lookupPath = target ? resolveDirectory(currentPath, target) : currentPath;
+            const page = args[1] === undefined ? 1 : Number(args[1]);
+            if (!Number.isSafeInteger(page) || page < 1) {
+                return { type: 'text', name: null, parameters: 'ls: page must be a positive number' };
+            }
             
             // Verify path exists before listing
-            if (!get(Constants.FILELIST)[lookupPath]) {
+            const directory = await readDirectory(lookupPath, page);
+            if (!directory) {
                 return this.dirError('ls', target, '2', 'not_found');
             }
 
             return {
                 type: "component",
                 name: "Ls",
-                parameters: { list: get(Constants.FILELIST)[lookupPath] }
+                parameters: { list: directory.entries, page: directory.page, pages: directory.pages, directory: lookupPath }
             };
         }
 
@@ -199,14 +180,13 @@ class Parser {
             }
 
             // 1. Resolve the full path and split into directory and filename
-            const fullPath = this.check_directory(currentPath, target);
+            const fullPath = resolveDirectory(currentPath, target);
             const lastSlashIndex = fullPath.lastIndexOf('/');
             const parentPath = lastSlashIndex > 0 ? fullPath.substring(0, lastSlashIndex) : "~/home";
             const fileName = fullPath.substring(lastSlashIndex + 1);
 
             // 2. Access the filesystem constants
-            const parentDir = get(Constants.FILELIST)[parentPath];
-            const fileData = parentDir ? parentDir[fileName] : null;
+            const fileData = await readEntry(parentPath, fileName);
 
             // 3. Validate file exists and is openable in a modal
             if (fileData && fileData.type === 'modal') {

@@ -56,7 +56,7 @@
       {/if}
       {#if data[3] && ((data[3] as App.CommandOutput).parameters as { codeType?: string })?.codeType === 'ERROR'}
         <div class="prompt-output">
-          💡 Type 'help' to find more about available commands and use cases.
+          💡 Type 'help' to explore commands, or 'portfolio' to open the visual site.
         </div>
       {/if}
     {:else}

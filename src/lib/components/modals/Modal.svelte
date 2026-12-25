@@ -9,7 +9,7 @@
 
   export let triggerText;
   export let doc; 
-  export let docPath: string;// Added to receive docPath from ls.svelte
+  export let docPath: string = '';
   export let open = false;
   export let hideTrigger = false;
   

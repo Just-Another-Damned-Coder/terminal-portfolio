@@ -8,6 +8,7 @@ node_modules
 *.copy
 /.svelte-kit
 /build
+/.blog-generated
 
 # OS
 .DS_Store
@@ -33,7 +34,7 @@ vite.config.ts.timestamp-*
 
 # Static files.
 static/
-
+temp/
 
 # AI Agent config files.
 .kilo/

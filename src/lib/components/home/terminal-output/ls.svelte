@@ -1,6 +1,9 @@
 <script lang="ts">
     import { Modal } from '$lib/components';
-    export let list: Record<string, { type: string; href?: string; doc?: string }>;
+    export let list: Record<string, { type: string; href?: string; doc?: string; docPath?: string }>;
+    export let page = 1;
+    export let pages = 1;
+    export let directory = '';
     const entries = Object.entries(list).filter(([key]) => key !== '.' && key !== '..');
 </script>
 
@@ -24,6 +27,9 @@
         {/if}
     {/each}
 </div>
+{#if pages > 1}
+    <div class="prompt-output">Page {page} of {pages}. Type <code>ls "{directory}" {Math.min(page + 1, pages)}</code> to view another page.</div>
+{/if}
 
 <style>
     .ls {
