@@ -14,8 +14,8 @@
     <Title />
     <div class="row" style="margin-bottom: 1%;">
         <Avatar />
-        <div class="column" bind:clientHeight={tableHeight}>
-            <DisplayInfo />
+        <div class="column">
+            <div bind:clientHeight={tableHeight}><DisplayInfo /></div>
             <ThemeSelector />
         </div>
     </div>

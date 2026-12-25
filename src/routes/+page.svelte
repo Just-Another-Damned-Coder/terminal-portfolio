@@ -21,8 +21,8 @@
     <Title />
     <div class="row terminal-header">
         <Avatar />
-        <div class="column" bind:clientHeight={tableHeight}>
-            <DisplayInfo />
+        <div class="column">
+            <div bind:clientHeight={tableHeight}><DisplayInfo /></div>
             <ThemeSelector />
         </div>
     </div>
